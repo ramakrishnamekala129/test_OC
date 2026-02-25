@@ -1,0 +1,374 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Backtest Simulator</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+  <style>
+    :root {
+      --bg0:#f6f7fb;
+      --bg1:#ffffff;
+      --bg2:#f1f4fa;
+      --text:#1a1d2e;
+      --text2:#5a5f78;
+      --text3:#9aa0b6;
+      --blue:#3b82f6;
+      --green:#16a34a;
+      --red:#ef4444;
+      --orange:#f59e0b;
+      --border:#e2e5ee;
+      --border2:#d3d7e6;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--bg0); color: var(--text); font-family: Arial, Helvetica, sans-serif; }
+    .topbar {
+      background: #4aa9c8;
+      color: #fff;
+      padding: 10px 16px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      font-size: 13px;
+      font-weight: 700;
+    }
+    .topbar .pill {
+      background: rgba(255,255,255,0.2);
+      padding: 4px 8px;
+      border-radius: 999px;
+      font-size: 12px;
+    }
+    .topbar .spacer { margin-left: auto; }
+    .container {
+      display: grid;
+      grid-template-columns: 360px 1fr;
+      gap: 12px;
+      padding: 12px;
+    }
+    .panel {
+      background: var(--bg1);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      overflow: hidden;
+    }
+    .panel .header {
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--border);
+      font-weight: 700;
+      font-size: 12px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .panel .body { padding: 10px 12px; }
+    .controls {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      font-size: 12px;
+    }
+    .controls label { color: var(--text2); display: block; margin-bottom: 4px; }
+    .controls input, .controls select, .controls button {
+      width: 100%;
+      padding: 6px 8px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      font-size: 12px;
+      background: #fff;
+    }
+    .btn-primary { background: var(--blue); color: #fff; border: none; }
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0,1fr));
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+    .kpi {
+      background: var(--bg1);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px;
+    }
+    .kpi .label { color: var(--text2); font-size: 11px; }
+    .kpi .val { font-weight: 700; font-size: 14px; }
+    .chart-box { background: var(--bg1); border: 1px solid var(--border); border-radius: 8px; padding: 8px; }
+    .chart-wrap { height: 260px; }
+    .subgrid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+      margin-top: 12px;
+    }
+    table { width: 100%; border-collapse: collapse; font-size: 11px; }
+    th, td { padding: 6px; border-bottom: 1px solid var(--border); text-align: right; }
+    th { color: var(--text2); text-align: right; }
+    th:first-child, td:first-child { text-align: left; }
+    .heatmap { width: 100%; border-collapse: collapse; }
+    .heatmap td { text-align: center; padding: 6px; border: 1px solid var(--border); font-size: 11px; }
+    .muted { color: var(--text3); }
+    .oc-list { max-height: 320px; overflow: auto; }
+    .oc-row { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px; padding: 6px 0; border-bottom: 1px solid var(--border); font-size: 11px; }
+    .oc-row.header { color: var(--text2); font-weight: 700; }
+    @media (max-width: 1100px) {
+      .container { grid-template-columns: 1fr; }
+      .kpi-grid { grid-template-columns: repeat(2, minmax(0,1fr)); }
+      .subgrid { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <div class="topbar">
+    <span>StockMock</span>
+    <span class="pill">Backtest</span>
+    <span class="pill" id="bt-symbol">NIFTY</span>
+    <span class="spacer"></span>
+    <span class="pill" id="bt-status">Ready</span>
+  </div>
+
+  <div class="container">
+    <div class="panel">
+      <div class="header">Backtest Controls</div>
+      <div class="body">
+        <div class="controls">
+          <div>
+            <label>Symbol</label>
+            <input id="ctl-symbol" value="NIFTY" />
+          </div>
+          <div>
+            <label>Days</label>
+            <input id="ctl-days" type="number" value="90" />
+          </div>
+          <div>
+            <label>Interval</label>
+            <select id="ctl-interval">
+              <option value="5">5m</option>
+              <option value="15">15m</option>
+            </select>
+          </div>
+          <div>
+            <label>Exit Offset (days)</label>
+            <input id="ctl-exit" type="number" value="2" />
+          </div>
+          <div>
+            <label>Cost Per Lot</label>
+            <input id="ctl-cost" type="number" value="0" />
+          </div>
+          <div>
+            <label>Strategy</label>
+            <select id="ctl-strategy">
+              <option value="ATM_STRADDLE">ATM Straddle</option>
+              <option value="ATM_STRANGLE">ATM Strangle</option>
+            </select>
+          </div>
+          <div>
+            <label>&nbsp;</label>
+            <button class="btn-primary" id="btn-run">Run Backtest</button>
+          </div>
+          <div>
+            <label>&nbsp;</label>
+            <button id="btn-refresh">Refresh Data</button>
+          </div>
+        </div>
+      </div>
+    
+    <div class="panel">
+      <div class="header">Option Chain (Entry Snapshot)</div>
+      <div class="body">
+        <div class="oc-list" id="oc-snapshot">No data</div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="header">Strategy Builder</div>
+      <div class="body">
+        <table id="sb-legs">
+          <thead>
+            <tr>
+              <th>Type</th>
+              <th>Side</th>
+              <th>Strike</th>
+              <th>Entry</th>
+            </tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </div>
+</div>
+
+    <div>
+      <div class="kpi-grid" id="kpi-grid"></div>
+
+      <div class="chart-box">
+        <div class="header">Equity Curve</div>
+        <div class="chart-wrap"><canvas id="equityChart"></canvas></div>
+      </div>
+
+      <div class="subgrid">
+        <div class="chart-box">
+          <div class="header">P&L Distribution</div>
+          <div class="chart-wrap"><canvas id="pnlHist"></canvas></div>
+        </div>
+        <div class="chart-box">
+          <div class="header">Drawdown Distribution</div>
+          <div class="chart-wrap"><canvas id="ddHist"></canvas></div>
+        </div>
+      </div>
+
+      <div class="subgrid">
+        <div class="panel">
+          <div class="header">Trade List</div>
+          <div class="body" style="padding:0 12px 12px 12px;">
+            <table id="trade-table">
+              <thead>
+                <tr>
+                  <th>Entry</th>
+                  <th>Exit</th>
+                  <th>Expiry</th>
+                  <th>PnL</th>
+                  <th>PnL%</th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </div>
+        <div class="panel">
+          <div class="header">Heatmaps</div>
+          <div class="body">
+            <div class="muted" style="margin-bottom:6px;">Day of Week Avg PnL</div>
+            <table class="heatmap" id="hm-dow"></table>
+            <div class="muted" style="margin:10px 0 6px 0;">Month Avg PnL</div>
+            <table class="heatmap" id="hm-month"></table>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    let equityChart = null, pnlChart = null, ddChart = null;
+
+    function fmt(n, d=0) {
+      if (n == null || isNaN(n)) return '-';
+      return Number(n).toLocaleString('en-IN', {maximumFractionDigits:d});
+    }
+
+    function renderKPIs(kpis) {
+      const grid = document.getElementById('kpi-grid');
+      const items = [
+        ['CAGR', kpis.cagr],
+        ['Max DD', kpis.max_dd],
+        ['Win Rate', kpis.win_rate],
+        ['Sharpe', kpis.sharpe],
+        ['Avg PnL', kpis.avg_pnl],
+        ['Avg Duration', kpis.avg_duration_days]
+      ];
+      grid.innerHTML = items.map(([label,val]) => `
+        <div class="kpi"><div class="label">${label}</div><div class="val">${fmt(val,2)}</div></div>
+      `).join('');
+    }
+
+    function renderEquityCurve(curve) {
+      const ctx = document.getElementById('equityChart').getContext('2d');
+      const labels = curve.map(p => p.t);
+      const data = curve.map(p => p.equity);
+      if (equityChart) equityChart.destroy();
+      equityChart = new Chart(ctx, {
+        type: 'line',
+        data: { labels, datasets: [{ label: 'Equity', data, borderColor: '#16a34a', borderWidth: 2, pointRadius: 0 }] },
+        options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } } }
+      });
+    }
+
+    function renderHistogram(canvasId, hist, color) {
+      const ctx = document.getElementById(canvasId).getContext('2d');
+      const labels = hist.map(h => h.bucket);
+      const data = hist.map(h => h.count);
+      const chartRef = canvasId === 'pnlHist' - pnlChart : ddChart;
+      if (chartRef) chartRef.destroy();
+      const chart = new Chart(ctx, {
+        type: 'bar',
+        data: { labels, datasets: [{ data, backgroundColor: color }] },
+        options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } } }
+      });
+      if (canvasId === 'pnlHist') pnlChart = chart; else ddChart = chart;
+    }
+
+    function renderTrades(trades) {
+      const body = document.querySelector('#trade-table tbody');
+      body.innerHTML = trades.map(t => `
+        <tr>
+          <td>${t.entry_time}</td>
+          <td>${t.exit_time}</td>
+          <td>${t.expiry}</td>
+          <td>${fmt(t.pnl)}</td>
+          <td>${fmt(t.pnl_pct,2)}%</td>
+        </tr>
+      `).join('');
+    }
+
+
+    function renderSnapshot(trades) {
+      const box = document.getElementById('oc-snapshot');
+      const sb = document.querySelector('#sb-legs tbody');
+      if (!trades || trades.length === 0) {
+        box.textContent = 'No data';
+        sb.innerHTML = '<tr><td colspan="4" class="muted">No legs</td></tr>';
+        return;
+      }
+      const t = trades[trades.length - 1];
+      const legs = t.legs || [];
+      box.innerHTML = '<div class="oc-row header"><div>Type</div><div>Strike</div><div>Entry</div></div>' + legs.map(l => `
+        <div class="oc-row"><div>${l.type}</div><div>${fmt(l.strike,0)}</div><div>${fmt(l.entry,2)}</div></div>
+      `).join('');
+      sb.innerHTML = legs.map(l => `
+        <tr><td>${l.type}</td><td>${l.side}</td><td>${fmt(l.strike,0)}</td><td>${fmt(l.entry,2)}</td></tr>
+      `).join('');
+    }
+
+    function renderHeatmap(elId, rows) {
+      const el = document.getElementById(elId);
+      el.innerHTML = rows.map(r => `<tr><td>${r.label}</td><td>${fmt(r.avg,2)}</td></tr>`).join('');
+    }
+
+    async function loadData() {
+      const status = document.getElementById('bt-status');
+      status.textContent = 'Loading...';
+      const r = await fetch('backtest_data.json');
+      const data = await r.json();
+      document.getElementById('bt-symbol').textContent = data.meta.symbol || 'NIFTY';
+      if (data.error) status.textContent = 'Error'; else status.textContent = 'OK';
+      renderKPIs(data.kpis || {});
+      renderEquityCurve(data.equity_curve || []);
+      renderHistogram('pnlHist', (data.distributions && data.distributions.pnl_hist) || [], 'rgba(22,163,74,0.6)');
+      renderHistogram('ddHist', (data.distributions && data.distributions.dd_hist) || [], 'rgba(239,68,68,0.6)');
+      renderTrades(data.trades || []);
+      renderSnapshot(data.trades || []);
+      renderHeatmap('hm-dow', (data.heatmaps && data.heatmaps.dow_pnl || []).map(d => ({label: d.dow, avg: d.avg})) );
+      renderHeatmap('hm-month', (data.heatmaps && data.heatmaps.month_pnl || []).map(d => ({label: d.month, avg: d.avg})) );
+    }
+
+    document.getElementById('btn-refresh').addEventListener('click', loadData);
+    document.getElementById('btn-run').addEventListener('click', async () => {
+      const params = new URLSearchParams({
+        symbol: document.getElementById('ctl-symbol').value,
+        days: document.getElementById('ctl-days').value,
+        interval: document.getElementById('ctl-interval').value,
+        exit_offset: document.getElementById('ctl-exit').value,
+        cost_per_lot: document.getElementById('ctl-cost').value,
+        strategy: document.getElementById('ctl-strategy').value
+      });
+      document.getElementById('bt-status').textContent = 'Running...';
+      try {
+        await fetch('backtest_run-' + params.toString());
+      } catch (e) {
+        // ignore fetch errors
+      }
+      await loadData();
+    });
+
+    loadData();
+  </script>
+</body>
+</html>

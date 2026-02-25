@@ -1,0 +1,23 @@
+{
+  "meta": {
+    "symbol": "NIFTY",
+    "start": "",
+    "end": "",
+    "granularity": "5m",
+    "expiry_rule": "nearest_weekly",
+    "exit_offset_days": 2,
+    "cost_per_lot": 0.0
+  },
+  "equity_curve": [],
+  "trades": [],
+  "kpis": {},
+  "distributions": {
+    "pnl_hist": [],
+    "dd_hist": []
+  },
+  "heatmaps": {
+    "dow_pnl": [],
+    "month_pnl": []
+  },
+  "error": "Missing UPSTOX_ACCESS_TOKEN"
+}
